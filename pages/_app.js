@@ -31,7 +31,7 @@ export default function App() {
   return (
     <>
       <Head>
-        <title>Performance Series</title>
+        <title>Private Lessons</title>
         <meta
           name="viewport"
           content="width=device-width, initial-scale=1.0, minimum-scale=1, maximum-scale=1"

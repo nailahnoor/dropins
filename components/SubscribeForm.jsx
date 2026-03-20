@@ -13,7 +13,9 @@ import { US_STATES } from "../data/usStates";
 import { COUNTRY_CODES } from "../data/countries";
 import { ADDRESS_RULES } from "../data/addressRulesRequired";
 import { DateTime } from "luxon";
-import NameDropdown from "./NameDropdown";
+import FormatDropdown from "./FormatDropdown";
+import QuantityDropdown from "./QuantityDropdown";
+import StudentNumberDropdown from "./StudentNumberDropdown";
 
 export default function SubscribeForm() {
   const stripe = useStripe();
@@ -58,19 +60,100 @@ const today = DateTime.now().setZone("America/Chicago");
   );
 
 // --- State constants ---
-const [selectedName, setSelectedName] = useState("");
-const [nameError, setNameError] = useState("");
-const [nameApplied, setNameApplied] = useState(false);
-const [statusMessage, setStatusMessage] = useState("");
-const [selectedStatus, setSelectedStatus] = useState("");
-const [totalPrice, setTotalPrice] = useState(0);
-const [totalClasses, setTotalClasses] = useState(6); // default classes
-// At the top of your component along with other useState
-const [statusMessageFromAPI, setStatusMessageFromAPI] = useState(""); // holds raw API message with "X"
+const [formatError, setFormatError] = useState("");
 
-// --- Per-class pricing ---
-const perClassPriceActive = 12.5;
-const perClassPriceInactive = 22.5;
+const [selectedFormat, setSelectedFormat] = useState("");
+
+const [statusMessage, setStatusMessage] = useState("");
+const [statusMessageFromAPI, setStatusMessageFromAPI] = useState("");
+const [selectedStudents, setSelectedStudents] = useState(null);
+const [totalPrice, setTotalPrice] = useState(0);
+const [totalClasses, setTotalClasses] = useState(8); // default classes
+const [selectedQuantity, setSelectedQuantity] = useState(null);
+const membershipName = "PRIVATE LESSONS";
+
+const isOnline = selectedFormat === "Online";
+
+const getBasePricePerLesson = (classType, lessons) => {
+  const online = classType === "Online";
+
+  if (lessons >= 5) return online ? 55 : 65;
+  if (lessons >= 2) return online ? 65 : 75;
+  return online ? 75 : 85;
+};
+
+const getStudentAddon = (classType, students) => {
+  const extraStudents = Math.max(0, students - 1);
+
+  const perStudentFee = classType === "Online" ? 15 : 25;
+
+  return extraStudents * perStudentFee;
+};
+
+const getTotalPrice = (classType, lessons, students) => {
+  if (!classType || !lessons || !students) return 0;
+
+  const basePerLesson = getBasePricePerLesson(classType, lessons);
+  const studentAddon = getStudentAddon(classType, students);
+
+  return (basePerLesson + studentAddon) * lessons;
+};
+
+const getTierText = (lessons, classType) => {
+  if (!classType) return "";
+
+  if (lessons >= 5)
+    return `The discounted price is $${getBasePricePerLesson(
+      classType,
+      lessons
+    )} per lesson for 5+ private lessons purchased in bulk.`;
+
+  if (lessons >= 2)
+    return `The discounted price is $${getBasePricePerLesson(
+      classType,
+      lessons
+    )} per lesson for 2–4 private lessons purchased in bulk.`;
+
+  return `The price is $${getBasePricePerLesson(
+    classType,
+    lessons
+  )} per lesson for 1 private lesson.`;
+};
+
+const getStudentText = (classType) => {
+  if (!classType) return "";
+
+  const perStudentFee = classType === "Online" ? 15 : 25;
+
+  return `Each additional student is $${perStudentFee} per lesson.`;
+};
+
+const getPricingMessage = (classType, lessons, students) => {
+  if (!classType || !lessons || !students) return "";
+
+  const totalPrice = getTotalPrice(classType, lessons, students);
+
+  const tierText = getTierText(lessons, classType);
+  const studentText = getStudentText(classType);
+
+  const lessonWord = lessons === 1 ? "lesson" : "lessons";
+  const studentWord = students === 1 ? "student" : "students";
+
+  return `${tierText} ${studentText} The payment will be $${totalPrice} for ${lessons} ${lessonWord} with ${students} ${studentWord}.`;
+};
+
+// --- DERIVED VALUES ---
+const pricingMessage = getPricingMessage(
+  selectedFormat,
+  selectedQuantity,
+  selectedStudents
+);
+
+const total = getTotalPrice(
+  selectedFormat,
+  selectedQuantity,
+  selectedStudents
+);
 
   // Contact info
 const [email, setEmail] = useState("");
@@ -327,6 +410,33 @@ const validateForm = (form) => {
     errors.cardCvc = cardCvcError || "CVC is required.";
   }
 
+// ─────────────────────────────────────
+// Learning format validation
+// ─────────────────────────────────────
+if (!selectedFormat || selectedFormat.trim() === "") {
+  errors.selectedFormat = "Learning format is required.";
+} else {
+  delete errors.selectedFormat;
+}
+
+// ─────────────────────────────────────
+// Number of lessons validation
+// ─────────────────────────────────────
+if (!selectedQuantity || selectedQuantity <= 0) {
+  errors.selectedQuantity = "Number of lessons is required.";
+} else {
+  delete errors.selectedQuantity;
+}
+
+// ─────────────────────────────────────
+// Number of students validation
+// ─────────────────────────────────────
+if (!selectedStudents || selectedStudents <= 0) {
+  errors.selectedStudents = "Number of students is required.";
+} else {
+  delete errors.selectedStudents;
+}
+
   // ─────────────────────────────────────
   // Purchase terms checkbox
   // ─────────────────────────────────────
@@ -361,80 +471,18 @@ const divider = { borderBottom: "1px solid #e5e7eb", margin: 0 };
 const vDivider = { width: "1px", background: "#e5e7eb", alignSelf: "stretch", flexShrink: 0 };
 
 
-// --- Update totalPrice and statusMessage whenever selectedStatus or totalClasses change ---
-useEffect(() => {
-  if (!selectedStatus || totalClasses === null) return;
-
-  // Determine price per class based on status
-  const classPrice = selectedStatus === "ACTIVE" ? perClassPriceActive : perClassPriceInactive;
-  const total = totalClasses * classPrice;
-
-  setTotalPrice(total);
-
-  // If we already have a statusMessage from API, replace X with updated total price
-  if (statusMessageFromAPI) {
-    const updatedMessage = statusMessageFromAPI.replace(/X/g, `$${total.toFixed(2)}`);
-    setStatusMessage(updatedMessage);
-  }
-}, [selectedStatus, totalClasses, statusMessageFromAPI]);
-
-// --- Handle selecting a student from dropdown ---
-const handleSelectName = async (value) => {
-  setSelectedName(value);
-  setNameError("");
-  setStatusMessage("");
-  setStatusMessageFromAPI(""); // store raw API message
-  setSelectedStatus("");
-
-  if (!value) return;
-
-  try {
-    // Call backend API
-    const url = `/api/checkActiveStatus?name=${encodeURIComponent(value)}`;
-    const res = await fetch(url);
-
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`Failed to fetch status: ${errText}`);
-    }
-
-    const data = await res.json();
-
-    if (data.error) {
-      setNameError(data.error);
-      setStatusMessage("");
-      setSelectedStatus("");
-      return;
-    }
-
-    // Set status
-    const status = data.status?.toUpperCase() === "ACTIVE" ? "ACTIVE" : "NOT ACTIVE";
-    setSelectedStatus(status);
-
-    // Save API message with placeholder for useEffect to update price
-    if (data.message) {
-      setStatusMessageFromAPI(data.message);
-    }
-
-    console.log("✅ Status fetched:", data);
-  } catch (err) {
-    console.error("⚠️ Error fetching student status:", err);
-    setNameError("Failed to fetch student status.");
-    setStatusMessage("");
-    setStatusMessageFromAPI("");
-    setSelectedStatus("");
-    setTotalPrice(0);
-  }
-};
-
 // --------------------- Form submission ---------------------
 const handleSubmit = async (e) => {
   e.preventDefault();
+
+  // Clear previous messages
   setErrorMessage("");
   setSuccessMessage("");
   setFieldErrors({});
 
+  // Validate form before proceeding
   if (!validateForm(e.currentTarget)) return;
+
   if (!stripe || !elements) {
     setErrorMessage("Stripe has not loaded yet.");
     return;
@@ -443,6 +491,7 @@ const handleSubmit = async (e) => {
   setLoading(true);
 
   try {
+    // Get card info from Stripe
     const cardElement = elements.getElement(CardNumberElement);
     const phoneForStripe = getFormattedPhoneForStripe();
 
@@ -458,32 +507,38 @@ const handleSubmit = async (e) => {
 
     if (error) throw new Error(error.message);
 
+    // Send subscription request to backend
     const res = await fetch("/api/subscribe", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({
-    name: contactName,
-    email,
-    phone: phoneForStripe,
-    paymentMethodId: paymentMethod.id,
-    address: {
-      line1: addressLine1,
-      line2: addressLine2,
-      city,
-      state: stateValue,
-      postal_code: postalValue,
-      country: billingCountry,
-    },
-    vacationDays: vacationDays.map(d => d.toISO()), // <-- send vacations
-    couponCode: couponApplied ? couponCode.trim() : undefined,
-  }),
-});
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+  name: contactName,
+  email,
+  phone: phoneForStripe,
+  paymentMethodId: paymentMethod.id,
+
+  // ✅ NEW FIELDS (IMPORTANT)
+  selectedFormat,
+  selectedQuantity,
+  selectedStudents,
+
+  address: {
+    line1: addressLine1,
+    line2: addressLine2,
+    city,
+    state: stateValue,
+    postal_code: postalValue,
+    country: billingCountry,
+  },
+}),
+    });
 
     const data = await res.json();
 
-    if (!res.ok || data.error || !data.success) throw new Error(data.error || "Subscription failed.");
+    if (!res.ok || data.error || !data.success)
+      throw new Error(data.error || "Payment failed.");
 
-    setSuccessMessage("Subscription successful!");
+    setSuccessMessage("Payment successful!");
   } catch (err) {
     console.error(err);
     setErrorMessage(err.message || "Something went wrong.");
@@ -696,39 +751,49 @@ const renderAddressFields = () => {
 
 // --------------------- Form wrapper return ---------------------
 return (
-  <div className="subscribe-form-wrapper">
-{/* HEADER / TITLE */} 
-<div style={{ textAlign: "center", marginBottom: "24px" }}>
   <div
+    className="subscribe-form-wrapper"
     style={{
-      fontSize: "24px",
-      fontWeight: 800,
-      fontFamily: '"Montserrat", sans-serif',
-      textTransform: "uppercase",
-      marginBottom: "8px",
+      width: "100%",       // ensures wrapper fills container
+      minWidth: 0,         // prevents flex children from expanding width
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "stretch",
+      boxSizing: "border-box",
     }}
   >
-    JUNE 12TH PERFORMANCE SERIES
-  </div>
-  <div
-    style={{
-      height: "4px",
-      backgroundColor: "#0b5394",
-      borderRadius: "2px",
-      width: "100%",
-      maxWidth: "100%",
-      margin: "0 auto 8px auto",
-    }}
-  />
-  <style jsx>{`
-    @media (min-width: 768px) {
-      .header-grouping-flex {
-        gap: 40px;
-        padding: 0;
-      }
-    }
-  `}</style>
-</div>
+    {/* HEADER / TITLE */}
+    <div style={{ textAlign: "center", marginBottom: "24px" }}>
+      <div
+        style={{
+          fontSize: "24px",
+          fontWeight: 800,
+          fontFamily: '"Montserrat", sans-serif',
+          textTransform: "uppercase",
+          marginBottom: "8px",
+        }}
+      >
+        {membershipName}
+      </div>
+      <div
+        style={{
+          height: "4px",
+          backgroundColor: "#0b5394",
+          borderRadius: "2px",
+          width: "100%",
+          maxWidth: "100%",
+          margin: "0 auto 8px auto",
+        }}
+      />
+      <style jsx>{`
+        @media (min-width: 768px) {
+          .header-grouping-flex {
+            gap: 40px;
+            padding: 0;
+          }
+        }
+      `}</style>
+    </div>
 
 <form onSubmit={handleSubmit} noValidate>
   {/* CONTACT DETAILS */}
@@ -1183,86 +1248,134 @@ return (
   </div>
 </div>
 
-{/* STUDENT NAME DROPDOWN */}  
-<h3 style={sectionTitleStyle}>Apply active student discount</h3>
+{/* LESSON DETAILS */}
+<h3 style={sectionTitleStyle}>Lesson details</h3>
+
 <div style={groupBox}>
-  <div style={{ position: "relative", borderBottom: "none" }}>
-    <NameDropdown
-      value={selectedName}
-      onChange={async (value) => {
-        setSelectedName(value);
 
-        // Reset UI
-        setNameError("");
-        setStatusMessage("");
-        setSelectedStatus("");
-        setTotalPrice(0);
+  {/* LEARNING FORMAT */}
+  <div style={divider}>
+    <div style={{ position: "relative" }}>
+      <FormatDropdown
+        value={selectedFormat}
+        onChange={(value) => {
+          // ✅ NO NORMALIZATION — use exact UI value
+          setSelectedFormat(value);
 
-        if (!value) return;
-
-        try {
-          const res = await fetch(
-            `/api/checkActiveStatus?name=${encodeURIComponent(value)}`
-          );
-          const data = await res.json();
-
-          if (!res.ok) {
-            if (data.error) setNameError(data.error);
-            else setNameError("Failed to fetch student status.");
-            return;
-          }
-
-          // --- Parse API response ---
-          const status =
-            data.status?.toUpperCase() === "ACTIVE" ? "ACTIVE" : "NOT ACTIVE";
-          const avgClasses = parseFloat(data.avgClasses) || 0;
-
-          setSelectedStatus(status);
-
-          // --- Calculate total price based on frontend-selected totalClasses ---
-          const classPrice =
-            status === "ACTIVE" ? perClassPriceActive : perClassPriceInactive;
-          const total = totalClasses * classPrice;
-
-          setTotalPrice(total);
-
-          // --- Replace X in API message with total price ---
-          const formattedMessage = data.message.replace(
-            "X",
-            `$${total.toFixed(2)}`
-          );
-
-          setStatusMessage(formattedMessage);
-        } catch (err) {
-          console.error(err);
-          setNameError("Failed to fetch student status.");
           setStatusMessage("");
-          setSelectedStatus("");
-          setTotalPrice(0);
-        }
-      }}
-      style={{
-        ...inputBase,
-        color: selectedName ? "#0b5394" : "#5a82b0",
-        paddingRight: "12px",
-      }}
-    />
+          setStatusMessageFromAPI("");
 
-    {/* Error message */}
-    {nameError && (
-      <div style={{ color: "#b42318", fontSize: "12px", padding: "4px 14px 8px" }}>
-        {nameError}
-      </div>
-    )}
+          setFieldErrors((prev) => ({
+            ...prev,
+            selectedFormat: undefined,
+          }));
+        }}
+        placeholder="Learning format"
+      />
 
-    {/* Status message */}
-    {statusMessage && !nameError && (
-      <div style={{ color: "#f97316", fontSize: "12px", padding: "4px 14px 8px" }}>
-        {statusMessage}
-      </div>
+      {fieldErrors.selectedFormat && (
+        <div
+          style={{
+            color: "#b42318",
+            fontSize: "12px",
+            paddingLeft: "14px",
+            paddingTop: "4px",
+            paddingBottom: "8px",
+          }}
+        >
+          {fieldErrors.selectedFormat}
+        </div>
+      )}
+    </div>
+  </div>
+
+  {/* QUANTITY */}
+  <div style={divider}>
+    <div style={{ position: "relative" }}>
+      <QuantityDropdown
+        value={selectedQuantity}
+        onChange={(value) => {
+          setSelectedQuantity(Number(value));
+
+          setFieldErrors((prev) => ({
+            ...prev,
+            selectedQuantity: undefined,
+          }));
+        }}
+        placeholder="Number of lessons"
+      />
+
+      {fieldErrors.selectedQuantity && (
+        <div
+          style={{
+            color: "#b42318",
+            fontSize: "12px",
+            paddingLeft: "14px",
+            paddingTop: "4px",
+            paddingBottom: "8px",
+          }}
+        >
+          {fieldErrors.selectedQuantity}
+        </div>
+      )}
+    </div>
+  </div>
+
+  {/* STUDENTS */}
+  <div>
+    <div style={{ position: "relative" }}>
+      <StudentNumberDropdown
+        value={selectedStudents}
+        onChange={(value) => {
+          setSelectedStudents(Number(value));
+
+          setFieldErrors((prev) => ({
+            ...prev,
+            selectedStudents: undefined,
+          }));
+        }}
+        placeholder="Number of students"
+      />
+
+      {fieldErrors.selectedStudents && (
+        <div
+          style={{
+            color: "#b42318",
+            fontSize: "12px",
+            paddingLeft: "14px",
+            paddingTop: "4px",
+            paddingBottom: "8px",
+          }}
+        >
+          {fieldErrors.selectedStudents}
+        </div>
+      )}
+    </div>
+  </div>
+
+</div>
+
+{/* PRICING MESSAGE (UNDER GROUP BOX) */}
+{selectedFormat && selectedQuantity && selectedStudents && (
+  <div
+    style={{
+      marginTop: "-16px",        // ✅ pushes it away from group box
+      marginBottom: "8px",     // ✅ creates breathing room before next section (Purchase Terms)
+      padding: "6px 14px 8px 14px",
+      fontSize: "13px",
+      lineHeight: 1.4,
+      color: "#ff9900",
+      fontWeight: 500,
+      borderRadius: "8px",      // optional but helps visually "belong" to group
+    }}
+  >
+    {getPricingMessage(
+      selectedFormat,
+      selectedQuantity,
+      selectedStudents
     )}
   </div>
-</div>
+)}
 
 {/* PURCHASE TERMS */}
 <h3 style={{ ...sectionTitleStyle, marginBottom: "8px" }}>Purchase terms</h3>
@@ -1278,9 +1391,6 @@ return (
     paddingBottom: 0,
   }}
 >
-  <li style={{ marginBottom: "6px" }}>
-  Includes <strong>six group classes</strong> on May 2nd, May 9th, May 16th, May 23rd, May 30th, and June 6th.
-</li>
   <li style={{ marginBottom: "6px" }}>
     <span style={{ fontWeight: 600 }}>All sales are final and non-transferable</span>. No refunds, credits, or exchanges.
   </li>
@@ -1373,10 +1483,12 @@ return (
   }}
 >
   {loading
-    ? "PROCESSING…"
-    : successMessage
-    ? "PAYMENT SUCCESSFUL!" 
-    : `PAY $${totalPrice.toFixed(2)}`}
+  ? "PROCESSING…"
+  : successMessage
+  ? "PAYMENT SUCCESSFUL!"
+  : total > 0
+  ? `PAY $${total.toFixed(2)}`
+  : "PAY"}
 </button>
 </form>
 </div>
