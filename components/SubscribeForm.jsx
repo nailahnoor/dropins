@@ -21,6 +21,14 @@ export default function SubscribeForm() {
   const stripe = useStripe();
   const elements = useElements();
 
+  const [selectedQuantity, setSelectedQuantity] = useState(1);
+  const [learningFormat, setLearningFormat] = useState("");
+  const pricePerClass =
+  learningFormat === "Online" ? 15 :
+  learningFormat === "In-Studio" ? 25 : 0;
+
+const totalPrice = pricePerClass * selectedQuantity;
+
 // Today in Dallas time
 const today = DateTime.now().setZone("America/Chicago");
 
@@ -59,101 +67,23 @@ const today = DateTime.now().setZone("America/Chicago");
     </span>
   );
 
-// --- State constants ---
+// --- STATE ---
 const [formatError, setFormatError] = useState("");
-
-const [selectedFormat, setSelectedFormat] = useState("");
 
 const [statusMessage, setStatusMessage] = useState("");
 const [statusMessageFromAPI, setStatusMessageFromAPI] = useState("");
-const [selectedStudents, setSelectedStudents] = useState(null);
-const [totalPrice, setTotalPrice] = useState(0);
-const [totalClasses, setTotalClasses] = useState(8); // default classes
-const [selectedQuantity, setSelectedQuantity] = useState(null);
-const membershipName = "PRIVATE LESSONS";
 
-const isOnline = selectedFormat === "Online";
+const membershipName = "DROP-INS";
 
-const getBasePricePerLesson = (classType, lessons) => {
-  const online = classType === "Online";
-
-  if (lessons >= 5) return online ? 55 : 65;
-  if (lessons >= 2) return online ? 65 : 75;
-  return online ? 75 : 85;
+// --- PRICE PER CLASS ---
+const getPricePerClass = (format) => {
+  if (format === "Online") return 15;
+  if (format === "In-Studio") return 25;
+  return 0;
 };
 
-const getStudentAddon = (classType, students) => {
-  const extraStudents = Math.max(0, students - 1);
-
-  const perStudentFee = classType === "Online" ? 15 : 25;
-
-  return extraStudents * perStudentFee;
-};
-
-const getTotalPrice = (classType, lessons, students) => {
-  if (!classType || !lessons || !students) return 0;
-
-  const basePerLesson = getBasePricePerLesson(classType, lessons);
-  const studentAddon = getStudentAddon(classType, students);
-
-  return (basePerLesson + studentAddon) * lessons;
-};
-
-const getTierText = (lessons, classType) => {
-  if (!classType) return "";
-
-  if (lessons >= 5)
-    return `The discounted price is $${getBasePricePerLesson(
-      classType,
-      lessons
-    )} per lesson for 5+ private lessons purchased in bulk.`;
-
-  if (lessons >= 2)
-    return `The discounted price is $${getBasePricePerLesson(
-      classType,
-      lessons
-    )} per lesson for 2–4 private lessons purchased in bulk.`;
-
-  return `The price is $${getBasePricePerLesson(
-    classType,
-    lessons
-  )} per lesson for 1 private lesson.`;
-};
-
-const getStudentText = (classType) => {
-  if (!classType) return "";
-
-  const perStudentFee = classType === "Online" ? 15 : 25;
-
-  return `Each additional student is $${perStudentFee} per lesson.`;
-};
-
-const getPricingMessage = (classType, lessons, students) => {
-  if (!classType || !lessons || !students) return "";
-
-  const totalPrice = getTotalPrice(classType, lessons, students);
-
-  const tierText = getTierText(lessons, classType);
-  const studentText = getStudentText(classType);
-
-  const lessonWord = lessons === 1 ? "lesson" : "lessons";
-  const studentWord = students === 1 ? "student" : "students";
-
-  return `${tierText} ${studentText} The payment will be $${totalPrice} for ${lessons} ${lessonWord} with ${students} ${studentWord}.`;
-};
-
-// --- DERIVED VALUES ---
-const pricingMessage = getPricingMessage(
-  selectedFormat,
-  selectedQuantity,
-  selectedStudents
-);
-
-const total = getTotalPrice(
-  selectedFormat,
-  selectedQuantity,
-  selectedStudents
-);
+// --- TOTAL ---
+const total = getPricePerClass(learningFormat) * selectedQuantity;
 
   // Contact info
 const [email, setEmail] = useState("");
@@ -325,8 +255,8 @@ const inputBase = {
   background: "transparent",
 };
 
-const invalidInput = { borderColor: "#b42318" };
-const errorText = { color: "#b42318", fontSize: "12px", padding: "4px 14px 8px" };
+const invalidInput = { borderColor: "#d6469d" };
+const errorText = { color: "#d6469d", fontSize: "12px", padding: "4px 14px 8px" };
 const groupBox = {
   border: "1px solid #d0d5dd",
   borderRadius: "12px",
@@ -352,7 +282,7 @@ const validateForm = (form) => {
   );
 
   // ─────────────────────────────────────
-  // Native required inputs (email, card name, etc.)
+  // Native required inputs
   // ─────────────────────────────────────
   for (const el of elements) {
     if (!el.name || !el.required) continue;
@@ -386,6 +316,7 @@ const validateForm = (form) => {
   if (!contactName || contactName.trim() === "") {
     errors.contactName = "Full name is required.";
   }
+
   if (!billingName || billingName.trim() === "") {
     errors.billingName = "Full name on card is required.";
   }
@@ -403,42 +334,31 @@ const validateForm = (form) => {
   if (cardNumberError || !cardNumberComplete) {
     errors.cardNumber = cardNumberError || "Card number is required.";
   }
+
   if (cardExpiryError || !cardExpiryComplete) {
     errors.cardExpiry = cardExpiryError || "Expiration is required.";
   }
+
   if (cardCvcError || !cardCvcComplete) {
     errors.cardCvc = cardCvcError || "CVC is required.";
   }
 
-// ─────────────────────────────────────
-// Learning format validation
-// ─────────────────────────────────────
-if (!selectedFormat || selectedFormat.trim() === "") {
-  errors.selectedFormat = "Learning format is required.";
-} else {
-  delete errors.selectedFormat;
-}
-
-// ─────────────────────────────────────
-// Number of lessons validation
-// ─────────────────────────────────────
-if (!selectedQuantity || selectedQuantity <= 0) {
-  errors.selectedQuantity = "Number of lessons is required.";
-} else {
-  delete errors.selectedQuantity;
-}
-
-// ─────────────────────────────────────
-// Number of students validation
-// ─────────────────────────────────────
-if (!selectedStudents || selectedStudents <= 0) {
-  errors.selectedStudents = "Number of students is required.";
-} else {
-  delete errors.selectedStudents;
-}
+  // ─────────────────────────────────────
+  // NEW: Learning format (ONLY 2 OPTIONS)
+  // ─────────────────────────────────────
+  if (!learningFormat) {
+    errors.learningFormat = "Learning format is required.";
+  }
 
   // ─────────────────────────────────────
-  // Purchase terms checkbox
+  // NEW: Quantity (drop-ins only)
+  // ─────────────────────────────────────
+  if (!selectedQuantity || selectedQuantity < 1) {
+    errors.selectedQuantity = "Please select at least 1 class.";
+  }
+
+  // ─────────────────────────────────────
+  // Terms checkbox
   // ─────────────────────────────────────
   if (!termsChecked) {
     errors.termsChecked = "Purchase terms checkbox is required.";
@@ -448,22 +368,28 @@ if (!selectedStudents || selectedStudents <= 0) {
   // Merge errors and scroll to first
   // ─────────────────────────────────────
   setFieldErrors((prev) => ({ ...prev, ...errors }));
+
   if (Object.keys(errors).length > 0) {
     const firstKey = Object.keys(errors)[0];
+
     let firstEl = form.querySelector(`[name="${firstKey}"]`);
+
     if (!firstEl) {
       firstEl = Array.from(form.querySelectorAll("input")).find(
         (i) =>
           i.placeholder &&
-          i.placeholder.toLowerCase().includes(firstKey.replace("Value", "").toLowerCase())
+          i.placeholder.toLowerCase().includes(firstKey.toLowerCase())
       );
     }
+
     if (firstEl) {
       firstEl.scrollIntoView({ behavior: "smooth", block: "center" });
       firstEl.focus({ preventScroll: true });
     }
+
     return false;
   }
+
   return true;
 };
 
@@ -475,12 +401,10 @@ const vDivider = { width: "1px", background: "#e5e7eb", alignSelf: "stretch", fl
 const handleSubmit = async (e) => {
   e.preventDefault();
 
-  // Clear previous messages
   setErrorMessage("");
   setSuccessMessage("");
   setFieldErrors({});
 
-  // Validate form before proceeding
   if (!validateForm(e.currentTarget)) return;
 
   if (!stripe || !elements) {
@@ -491,54 +415,65 @@ const handleSubmit = async (e) => {
   setLoading(true);
 
   try {
-    // Get card info from Stripe
     const cardElement = elements.getElement(CardNumberElement);
     const phoneForStripe = getFormattedPhoneForStripe();
 
-    const { error, paymentMethod } = await stripe.createPaymentMethod({
-      type: "card",
-      card: cardElement,
-      billing_details: {
-        name: billingName,
-        email,
-        phone: phoneForStripe,
-      },
-    });
+    if (!cardElement) throw new Error("Card element not found.");
 
-    if (error) throw new Error(error.message);
+    // -----------------------------
+    // 1. CREATE PAYMENT METHOD
+    // -----------------------------
+    const { error: pmError, paymentMethod } =
+      await stripe.createPaymentMethod({
+        type: "card",
+        card: cardElement,
+        billing_details: {
+          name: billingName,
+          email,
+          phone: phoneForStripe,
+        },
+      });
 
-    // Send subscription request to backend
+    if (pmError) {
+      throw new Error(pmError.message);
+    }
+
+    // -----------------------------
+    // 2. SEND TO BACKEND (NO CLIENT SECRET ANYMORE)
+    // -----------------------------
     const res = await fetch("/api/subscribe", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-  name: contactName,
-  email,
-  phone: phoneForStripe,
-  paymentMethodId: paymentMethod.id,
-
-  // ✅ NEW FIELDS (IMPORTANT)
-  selectedFormat,
-  selectedQuantity,
-  selectedStudents,
-
-  address: {
-    line1: addressLine1,
-    line2: addressLine2,
-    city,
-    state: stateValue,
-    postal_code: postalValue,
-    country: billingCountry,
-  },
-}),
+        name: contactName,
+        email,
+        phone: phoneForStripe,
+        paymentMethodId: paymentMethod.id, // 👈 KEY CHANGE
+        learningFormat,
+        selectedQuantity,
+        totalPrice,
+        address: {
+          line1: addressLine1,
+          line2: addressLine2,
+          city,
+          state: stateValue,
+          postal_code: postalValue,
+          country: billingCountry,
+        },
+      }),
     });
 
     const data = await res.json();
 
-    if (!res.ok || data.error || !data.success)
+    if (!res.ok || !data.success) {
       throw new Error(data.error || "Payment failed.");
+    }
 
+    // -----------------------------
+    // 3. SUCCESS
+    // -----------------------------
     setSuccessMessage("Payment successful!");
+
   } catch (err) {
     console.error(err);
     setErrorMessage(err.message || "Something went wrong.");
@@ -763,37 +698,62 @@ return (
     }}
   >
     {/* HEADER / TITLE */}
-    <div style={{ textAlign: "center", marginBottom: "24px" }}>
-      <div
-        style={{
-          fontSize: "24px",
-          fontWeight: 800,
-          fontFamily: '"Montserrat", sans-serif',
-          textTransform: "uppercase",
-          marginBottom: "8px",
-        }}
-      >
-        {membershipName}
-      </div>
-      <div
-        style={{
-          height: "4px",
-          backgroundColor: "#0b5394",
-          borderRadius: "2px",
-          width: "100%",
-          maxWidth: "100%",
-          margin: "0 auto 8px auto",
-        }}
-      />
-      <style jsx>{`
-        @media (min-width: 768px) {
-          .header-grouping-flex {
-            gap: 40px;
-            padding: 0;
-          }
-        }
-      `}</style>
+<div style={{ textAlign: "center", marginBottom: "24px" }}>
+
+  {/* Main Title */}
+  <div
+    style={{
+      fontSize: "24px",
+      fontWeight: 800,
+      fontFamily: '"Montserrat", sans-serif',
+      textTransform: "uppercase",
+      marginBottom: "4px",
+      lineHeight: "1.2",
+    }}
+  >
+    {membershipName}
+  </div>
+
+  {/* Subtitle / Divider + Pricing Wrapper */}
+  <div style={{ padding: "0 16px" }}>
+
+    {/* Divider */}
+    <div
+      style={{
+        height: "4px",
+        backgroundColor: "#0b5394",
+        borderRadius: "2px",
+        width: "100%",
+        margin: "0 auto 8px auto",
+      }}
+    />
+
+    {/* Pricing */}
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "space-between",
+        width: "100%",
+        fontSize: "18px",
+        fontWeight: 600,
+      }}
+    >
+      <div>In-Studio - $25</div>
+      <div>Online - $15</div>
     </div>
+
+  </div>
+
+  <style jsx>{`
+    @media (min-width: 768px) {
+      .header-grouping-flex {
+        gap: 40px;
+        padding: 0;
+      }
+    }
+  `}</style>
+
+</div>
 
 <form onSubmit={handleSubmit} noValidate>
   {/* CONTACT DETAILS */}
@@ -815,11 +775,11 @@ return (
         required
         style={{
           ...inputBase,
-          borderColor: fieldErrors.email ? "#b42318" : inputBase.borderColor,
+          borderColor: fieldErrors.email ? "#d6469d" : inputBase.borderColor,
         }}
       />
       {fieldErrors.email && (
-        <div style={{ color: "#b42318", fontSize: "12px", padding: "4px 14px" }}>
+        <div style={{ color: "#d6469d", fontSize: "12px", padding: "4px 14px" }}>
           {fieldErrors.email}
         </div>
       )}
@@ -841,11 +801,11 @@ return (
         required
         style={{
           ...inputBase,
-          borderColor: fieldErrors.contactName ? "#b42318" : inputBase.borderColor,
+          borderColor: fieldErrors.contactName ? "#d6469d" : inputBase.borderColor,
         }}
       />
       {fieldErrors.contactName && (
-        <div style={{ color: "#b42318", fontSize: "12px", padding: "4px 14px" }}>
+        <div style={{ color: "#d6469d", fontSize: "12px", padding: "4px 14px" }}>
           {fieldErrors.contactName}
         </div>
       )}
@@ -875,12 +835,12 @@ return (
             setFieldErrors((prev) => ({ ...prev, phoneValue: undefined }));
           }
         }}
-        style={{ borderColor: fieldErrors.phoneValue ? "#b42318" : "#d0d5dd" }}
+        style={{ borderColor: fieldErrors.phoneValue ? "#d6469d" : "#d0d5dd" }}
       />
 
       {/* Phone error */}
       {fieldErrors.phoneValue && (
-        <div style={{ color: "#b42318", fontSize: "12px", padding: "4px 14px 8px" }}>
+        <div style={{ color: "#d6469d", fontSize: "12px", padding: "4px 14px 8px" }}>
           {fieldErrors.phoneValue}
         </div>
       )}
@@ -916,13 +876,13 @@ return (
       required
       style={{
         ...inputBase,
-        borderColor: fieldErrors.billingName ? "#b42318" : inputBase.borderColor,
+        borderColor: fieldErrors.billingName ? "#d6469d" : inputBase.borderColor,
       }}
     />
     {fieldErrors.billingName && (
       <div
         style={{
-          color: "#b42318",
+          color: "#d6469d",
           fontSize: "12px",
           paddingLeft: "14px",
           paddingTop: "4px",
@@ -939,7 +899,7 @@ return (
     <div
       style={{
         ...inputBase,
-        borderColor: fieldErrors.cardNumber ? "#b42318" : inputBase.borderColor,
+        borderColor: fieldErrors.cardNumber ? "#d6469d" : inputBase.borderColor,
         height: "44px",
       }}
     >
@@ -955,7 +915,7 @@ return (
               padding: "0 14px",
               height: "44px",
             },
-            invalid: { color: "#b42318" },
+            invalid: { color: "#d6469d" },
           },
         }}
         onChange={(e) => {
@@ -970,7 +930,7 @@ return (
     {fieldErrors.cardNumber && (
       <div
         style={{
-          color: "#b42318",
+          color: "#d6469d",
           fontSize: "12px",
           paddingLeft: "14px",
           paddingTop: "4px",
@@ -989,7 +949,7 @@ return (
       <div
         style={{
           ...inputBase,
-          borderColor: fieldErrors.cardExpiry ? "#b42318" : inputBase.borderColor,
+          borderColor: fieldErrors.cardExpiry ? "#d6469d" : inputBase.borderColor,
           height: "44px",
         }}
       >
@@ -1005,7 +965,7 @@ return (
                 padding: "0 14px",
                 height: "44px",
               },
-              invalid: { color: "#b42318" },
+              invalid: { color: "#d6469d" },
             },
           }}
           onChange={(e) => {
@@ -1020,7 +980,7 @@ return (
       {fieldErrors.cardExpiry && (
         <div
           style={{
-            color: "#b42318",
+            color: "#d6469d",
             fontSize: "12px",
             paddingLeft: "14px",
             paddingTop: "4px",
@@ -1039,7 +999,7 @@ return (
       <div
         style={{
           ...inputBase,
-          borderColor: fieldErrors.cardCvc ? "#b42318" : inputBase.borderColor,
+          borderColor: fieldErrors.cardCvc ? "#d6469d" : inputBase.borderColor,
           height: "44px",
         }}
       >
@@ -1055,7 +1015,7 @@ return (
                 padding: "0 14px",
                 height: "44px",
               },
-              invalid: { color: "#b42318" },
+              invalid: { color: "#d6469d" },
             },
           }}
           onChange={(e) => {
@@ -1070,7 +1030,7 @@ return (
       {fieldErrors.cardCvc && (
         <div
           style={{
-            color: "#b42318",
+            color: "#d6469d",
             fontSize: "12px",
             paddingLeft: "14px",
             paddingTop: "4px",
@@ -1118,7 +1078,7 @@ return (
       />
     </div>
     {fieldErrors.billingCountry && (
-      <div style={{ color: "#b42318", fontSize: "12px", padding: "4px 14px 8px" }}>
+      <div style={{ color: "#d6469d", fontSize: "12px", padding: "4px 14px 8px" }}>
         {fieldErrors.billingCountry}
       </div>
     )}
@@ -1248,142 +1208,189 @@ return (
   </div>
 </div>
 
-{/* LESSON DETAILS */}
-<h3 style={sectionTitleStyle}>Lesson details</h3>
+{/* LEARNING FORMAT SELECTION */}
+<h3 style={sectionTitleStyle}>Select learning format</h3>
 
-<div style={groupBox}>
+<div style={{ marginBottom: "20px" }}>
+  {(() => {
+    const labelStyle = {
+      fontSize: "13px",
+      display: "flex",
+      flexDirection: "column",
+      gap: "4px",
+      marginBottom: "12px",
+    };
 
-  {/* LEARNING FORMAT */}
-  <div style={divider}>
-    <div style={{ position: "relative" }}>
-      <FormatDropdown
-        value={selectedFormat}
-        onChange={(value) => {
-          // ✅ NO NORMALIZATION — use exact UI value
-          setSelectedFormat(value);
+    const optionRowStyle = {
+      display: "flex",
+      alignItems: "center",
+      gap: "8px",
+    };
 
-          setStatusMessage("");
-          setStatusMessageFromAPI("");
+    return (
+      <>
+        {/* In-Studio Option */}
+        <label style={labelStyle}>
+          <div
+            style={optionRowStyle}
+            onClick={() => {
+              setLearningFormat("In-Studio");
+              setFieldErrors((prev) => ({
+                ...prev,
+                learningFormat: null,
+              }));
+            }}
+          >
+            <input
+              type="radio"
+              name="learningFormat"
+              value="In-Studio"
+              checked={learningFormat === "In-Studio"}
+              required
+              readOnly
+              tabIndex={-1}
+              style={{
+                position: "fixed",
+                left: "-9999px",
+                top: "-9999px",
+              }}
+            />
 
-          setFieldErrors((prev) => ({
-            ...prev,
-            selectedFormat: undefined,
-          }));
-        }}
-        placeholder="Learning format"
-      />
+            <SquareCheck selected={learningFormat === "In-Studio"} />
+            <span>In-Studio (Dallas, TX, USA)</span>
+          </div>
+        </label>
 
-      {fieldErrors.selectedFormat && (
-        <div
-          style={{
-            color: "#b42318",
-            fontSize: "12px",
-            paddingLeft: "14px",
-            paddingTop: "4px",
-            paddingBottom: "8px",
-          }}
-        >
-          {fieldErrors.selectedFormat}
-        </div>
-      )}
-    </div>
-  </div>
+        {/* Online Option */}
+        <label style={labelStyle}>
+          <div
+            style={optionRowStyle}
+            onClick={() => {
+              setLearningFormat("Online");
+              setFieldErrors((prev) => ({
+                ...prev,
+                learningFormat: null,
+              }));
+            }}
+          >
+            <input
+              type="radio"
+              name="learningFormat"
+              value="Online"
+              checked={learningFormat === "Online"}
+              required
+              readOnly
+              tabIndex={-1}
+              style={{
+                position: "fixed",
+                left: "-9999px",
+                top: "-9999px",
+              }}
+            />
 
-  {/* QUANTITY */}
-  <div style={divider}>
-    <div style={{ position: "relative" }}>
-      <QuantityDropdown
-        value={selectedQuantity}
-        onChange={(value) => {
-          setSelectedQuantity(Number(value));
+            <SquareCheck selected={learningFormat === "Online"} />
+            <span>Online (Live via Zoom)</span>
+          </div>
+        </label>
 
-          setFieldErrors((prev) => ({
-            ...prev,
-            selectedQuantity: undefined,
-          }));
-        }}
-        placeholder="Number of lessons"
-      />
-
-      {fieldErrors.selectedQuantity && (
-        <div
-          style={{
-            color: "#b42318",
-            fontSize: "12px",
-            paddingLeft: "14px",
-            paddingTop: "4px",
-            paddingBottom: "8px",
-          }}
-        >
-          {fieldErrors.selectedQuantity}
-        </div>
-      )}
-    </div>
-  </div>
-
-  {/* STUDENTS */}
-  <div>
-    <div style={{ position: "relative" }}>
-      <StudentNumberDropdown
-        value={selectedStudents}
-        onChange={(value) => {
-          setSelectedStudents(Number(value));
-
-          setFieldErrors((prev) => ({
-            ...prev,
-            selectedStudents: undefined,
-          }));
-        }}
-        placeholder="Number of students"
-      />
-
-      {fieldErrors.selectedStudents && (
-        <div
-          style={{
-            color: "#b42318",
-            fontSize: "12px",
-            paddingLeft: "14px",
-            paddingTop: "4px",
-            paddingBottom: "8px",
-          }}
-        >
-          {fieldErrors.selectedStudents}
-        </div>
-      )}
-    </div>
-  </div>
-
+        {fieldErrors.learningFormat && (
+          <div
+            style={{
+              color: "#d6469d",
+              fontSize: "12px",
+              marginTop: "4px",
+            }}
+          >
+            Learning format is required.
+          </div>
+        )}
+      </>
+    );
+  })()}
 </div>
 
-{/* PRICING MESSAGE (UNDER GROUP BOX) */}
-{selectedFormat && selectedQuantity && selectedStudents && (
+{/* SELECT QUANTITY */}
+<h3 style={sectionTitleStyle}>Select quantity</h3>
+
+<div style={groupBox}>
   <div
     style={{
-      marginTop: "-16px",        // ✅ pushes it away from group box
-      marginBottom: "8px",     // ✅ creates breathing room before next section (Purchase Terms)
-      padding: "6px 14px 8px 14px",
-      fontSize: "13px",
-      lineHeight: 1.4,
-      color: "#ff9900",
-      fontWeight: 500,
-      borderRadius: "8px",      // optional but helps visually "belong" to group
+      display: "flex",
+      alignItems: "stretch",
+      height: "48px",
+      background: "white",
     }}
   >
-    {getPricingMessage(
-      selectedFormat,
-      selectedQuantity,
-      selectedStudents
-    )}
+    {/* MINUS */}
+    <button
+      type="button"
+      onClick={() => {
+        setSelectedQuantity((prev) => Math.max(1, prev - 1));
+      }}
+      style={{
+        width: "56px",
+        border: "none",
+        background: "transparent",
+        color: "#0b5394",
+        fontSize: "22px",
+        fontWeight: "700",
+        cursor: "pointer",
+      }}
+    >
+      −
+    </button>
+
+    {/* DIVIDER */}
+    <div style={{ width: "1px", background: "#e5e7eb" }} />
+
+    {/* VALUE */}
+    <div
+      style={{
+        flex: 1,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        fontSize: "16px",
+        fontWeight: 700,
+        color: "#0b5394",
+        fontFamily: "Montserrat, sans-serif",
+      }}
+    >
+      {selectedQuantity}
+    </div>
+
+    {/* DIVIDER */}
+    <div style={{ width: "1px", background: "#e5e7eb" }} />
+
+    {/* PLUS */}
+    <button
+      type="button"
+      onClick={() => {
+        setSelectedQuantity((prev) => prev + 1);
+      }}
+      style={{
+        width: "56px",
+        border: "none",
+        background: "transparent",
+        color: "#0b5394",
+        fontSize: "22px",
+        fontWeight: "700",
+        cursor: "pointer",
+      }}
+    >
+      +
+    </button>
   </div>
-)}
+</div>
 
 {/* PURCHASE TERMS */}
 <h3 style={{ ...sectionTitleStyle, marginBottom: "8px" }}>Purchase terms</h3>
+
 <ul
   style={{
     fontSize: "13px",
     paddingLeft: "18px",
-    marginTop: "0 px", // pulls the list up to visually match
+    marginTop: "0px",
     marginBottom: "20px",
     lineHeight: "1.4",
     listStyleType: "disc",
@@ -1391,10 +1398,14 @@ return (
     paddingBottom: 0,
   }}
 >
+
   <li style={{ marginBottom: "6px" }}>
-    <span style={{ fontWeight: 600 }}>All sales are final and non-transferable</span>. No refunds, credits, or exchanges.
+    Drop-in group classes expire <strong>1 month</strong> from the date of purchase.
   </li>
 
+  <li style={{ marginBottom: "6px" }}>
+    <strong>All sales are final and non-transferable.</strong> No refunds, credits, or exchanges.
+  </li>
 </ul>
 
 {/* Custom Checkbox */}
@@ -1450,7 +1461,7 @@ return (
 {fieldErrors.termsChecked && (
   <div
     style={{
-      color: "#b42318",
+      color: "#d6469d",
       fontSize: "12px",
       marginTop: "-10px", // keeps it tight to checkbox
       marginBottom: "12px",
@@ -1461,35 +1472,41 @@ return (
 )}
 
 {/* PAY BUTTON */}
-<p style={{marginBottom:"10px"}}>
-</p>
-<button
-  type="submit"
-  disabled={loading || successMessage || !stripe || !elements}
-  style={{
-    width: "100%",
-    padding: "16px",
-    background: successMessage ? "#ffcc80" : "#ff9900",
-    color: successMessage ? "#ffffff" : "white",
-    border: "none",
-    borderRadius: "10px",
-    fontSize: "16px",
-    fontWeight: 700,
-    textTransform: "uppercase",
-    cursor: loading || successMessage ? "not-allowed" : "pointer",
-    fontFamily: "Montserrat, sans-serif",
-    transition: "all 0.3s ease",
-    boxShadow: successMessage ? "0 4px 15px rgba(0,0,0,0.1)" : "0 4px 10px rgba(0,0,0,0.1)",
-  }}
->
-  {loading
-  ? "PROCESSING…"
-  : successMessage
-  ? "PAYMENT SUCCESSFUL!"
-  : total > 0
-  ? `PAY $${total.toFixed(2)}`
-  : "PAY"}
-</button>
+<div style={{ width: "100%", display: "flex", justifyContent: "center" }}>
+  <button
+    type="submit"
+    disabled={loading || successMessage || !stripe || !elements}
+    style={{
+      width: "100%",
+      maxWidth: "520px",
+      padding: "16px",
+      background: successMessage ? "#ffcc80" : "#ff9900",
+      color: "#fff",
+      border: "none",
+      borderRadius: "10px",
+      fontSize: "16px",
+      fontWeight: 700,
+      textTransform: "uppercase",
+      cursor: loading || successMessage ? "not-allowed" : "pointer",
+      fontFamily: "Montserrat, sans-serif",
+      transition: "all 0.25s ease",
+      boxShadow: successMessage
+        ? "0 4px 15px rgba(0,0,0,0.1)"
+        : "0 4px 10px rgba(0,0,0,0.12)",
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+    }}
+  >
+    {loading
+      ? "PROCESSING…"
+      : successMessage
+      ? "PAYMENT SUCCESSFUL!"
+      : total > 0
+      ? `PAY $${total.toFixed(2)}`
+      : "PAY"}
+  </button>
+</div>
 </form>
 </div>
 );

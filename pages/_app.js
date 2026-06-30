@@ -31,28 +31,33 @@ export default function App() {
   return (
     <>
       <Head>
-        <title>Private Lessons</title>
+        <title>Drop-Ins</title>
         <meta
           name="viewport"
           content="width=device-width, initial-scale=1.0, minimum-scale=1, maximum-scale=1"
         />
+
         <link
           href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700&display=swap"
           rel="stylesheet"
         />
+
         <script src="https://js.stripe.com/v3/"></script>
 
         {/* MOBILE BROWSER COLOR */}
-        <meta name="theme-color" content="#00bbff" />
+        <meta name="theme-color" content="#49abd7" />
         <meta
           name="apple-mobile-web-app-status-bar-style"
           content="black-translucent"
         />
+
+        {/* FAVICON */}
+        <link rel="icon" href="/favicon.png" />
       </Head>
 
       <div className="app-wrapper">
         <div className="blue-bar">
-          <img src="/STRIPE LOGO-05.png" alt="Logo" className="logo" />
+          <img src="/nnbd-logo.png" alt="Logo" className="logo" />
         </div>
 
         <div className="form-container-wrapper">
@@ -63,7 +68,7 @@ export default function App() {
       </div>
 
       <style jsx global>{`
-        *,
+        * ,
         *::before,
         *::after {
           box-sizing: border-box;
@@ -81,7 +86,7 @@ export default function App() {
           width: 100%;
           min-height: 100%;
           font-family: "Montserrat", sans-serif;
-          background: #f5f5f5;
+          background: #fffceb;
           color: #0b5394;
         }
 
@@ -92,10 +97,9 @@ export default function App() {
           min-height: 100vh;
         }
 
-        /* BLUE BAR */
         .blue-bar {
           width: 100%;
-          background: #00bbff;
+          background: #49abd7;
           display: flex;
           justify-content: center;
           align-items: center;
@@ -108,7 +112,6 @@ export default function App() {
           height: auto;
         }
 
-        /* FORM WRAPPER */
         .form-container-wrapper {
           width: 100%;
           display: flex;
@@ -130,20 +133,17 @@ export default function App() {
           color: #0b5394;
         }
 
-        /* FORCE INPUT TEXT COLORS */
         .form-container-wrapper :global(input),
         .form-container-wrapper :global(textarea) {
           color: #0b5394;
         }
 
-        /* FORCE PLACEHOLDER COLORS */
         .form-container-wrapper :global(input::placeholder),
         .form-container-wrapper :global(textarea::placeholder) {
           color: #5a82b0;
           opacity: 1;
         }
 
-        /* RESET LIST STYLES (PURCHASE TERMS FIX) */
         .form-container-wrapper :global(ul) {
           margin: 0;
           padding-left: 18px;
@@ -153,7 +153,6 @@ export default function App() {
           margin: 0;
         }
 
-        /* FULL SCREEN DESKTOP */
         @media (min-width: 1441px) {
           .app-wrapper {
             flex-direction: row;
@@ -181,7 +180,6 @@ export default function App() {
           }
         }
 
-        /* NARROW DESKTOP */
         @media (min-width: 1201px) and (max-width: 1440px) {
           .app-wrapper {
             flex-direction: column;
@@ -202,7 +200,6 @@ export default function App() {
           }
         }
 
-        /* MEDIUM DESKTOPS */
         @media (max-width: 1200px) and (min-width: 481px) {
           .app-wrapper {
             flex-direction: column;
@@ -219,7 +216,6 @@ export default function App() {
           }
         }
 
-        /* MOBILE VIEW */
         @media (max-width: 480px) {
           .app-wrapper {
             height: auto;

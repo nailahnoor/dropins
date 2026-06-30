@@ -1,33 +1,31 @@
 import stripe from "../../lib/stripe";
 
-// helper to convert any string to Title Case
-function toTitleCase(str) {
-  if (!str) return "";
-  return str
-    .toLowerCase()
-    .split(" ")
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
+// ---------------- HELPERS ----------------
+
+function getPricePerClass(format) {
+  if (format === "Online") return 15;
+  if (format === "In-Studio") return 25;
+  return 0;
 }
 
-/**
- * ✅ CENTRAL PRICING LOGIC (backend is source of truth)
- */
-function calculatePrice(format, lessons, students) {
-  const isOnline = format === "Online";
-
-  // base pricing (you can adjust later easily here)
-  const basePerLesson = isOnline ? 55 : 65;
-
-  // student multiplier (example logic — adjust if needed)
-  const studentMultiplier = students === 1 ? 1 : students === 2 ? 1.5 : 2;
-
-  return basePerLesson * lessons * studentMultiplier;
+function calculateTotal(format, quantity) {
+  const pricePerClass = getPricePerClass(format);
+  return pricePerClass * quantity;
 }
+
+function buildMembershipName(format, quantity) {
+  const classText =
+    quantity === 1
+      ? "1 Group Class"
+      : `${quantity} Group Classes`;
+
+  return `${classText} / Drop-In / ${format}`;
+}
+
+// ---------------- HANDLER ----------------
 
 export default async function handler(req, res) {
   console.log("🟢 Checkout API called:", req.method);
-  console.log("🟢 Request body:", req.body);
 
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -39,101 +37,131 @@ export default async function handler(req, res) {
       email,
       phone,
       paymentMethodId,
+      learningFormat,
+      selectedQuantity,
       address,
-
-      selectedFormat,     // "Online" | "In-Studio"
-      selectedQuantity,   // lessons
-      selectedStudents,   // students
     } = req.body;
 
+    const format = learningFormat;
+    const quantity = Number(selectedQuantity);
+
+    // ---------------- VALIDATION ----------------
     if (!email || !paymentMethodId) {
       return res.status(400).json({ error: "Missing required fields" });
     }
 
-    // ------------------------------
-    // VALIDATE + NORMALIZE INPUTS
-    // ------------------------------
-    const format = selectedFormat;
-    const lessons = Number(selectedQuantity || 0);
-    const students = Number(selectedStudents || 0);
-
-    if (!format || !lessons || !students) {
+    if (!format || !quantity || quantity <= 0) {
       return res.status(400).json({
-        error: "Missing lesson selection data"
+        error: "Missing or invalid selection data",
       });
     }
 
-    // ------------------------------
-    // PRICE CALCULATION (SERVER-SIDE)
-    // ------------------------------
-    const totalPrice = calculatePrice(format, lessons, students);
+    // ---------------- PRICE CALCULATION ----------------
+    const totalPrice = calculateTotal(format, quantity);
+    const membership_name = buildMembershipName(format, quantity);
 
-    console.log("💰 Calculated price:", totalPrice);
+    console.log("💰 Total Price:", totalPrice);
+    console.log("🧾 Membership Name:", membership_name);
 
-    // ------------------------------
-    // LABEL FOR STRIPE
-    // ------------------------------
-    const bookingLabel =
-      `${format} • ${lessons} Lesson(s) • ${students} Student(s)`;
+    // -----------------------------------
+    // FIND OR CREATE CUSTOMER
+    // -----------------------------------
+    let customer;
 
-    // ------------------------------
-    // CREATE CUSTOMER
-    // ------------------------------
-    const customer = await stripe.customers.create({
-      name,
+    const existingCustomers = await stripe.customers.list({
       email,
-      phone,
-      address: {
-        line1: address?.line1 || "",
-        line2: address?.line2 || "",
-        city: address?.city || "",
-        state: address?.state || "",
-        postal_code: address?.postal_code || "",
-        country: address?.country || "",
-      },
-      payment_method: paymentMethodId,
+      limit: 1,
+    });
+
+    if (existingCustomers.data.length > 0) {
+      customer = existingCustomers.data[0];
+
+      await stripe.customers.update(customer.id, {
+        name,
+        phone,
+        address: {
+          line1: address?.line1 || "",
+          line2: address?.line2 || "",
+          city: address?.city || "",
+          state: address?.state || "",
+          postal_code: address?.postal_code || "",
+          country: address?.country || "",
+        },
+      });
+
+      console.log("🔁 Reusing existing customer:", customer.id);
+    } else {
+      customer = await stripe.customers.create({
+        name,
+        email,
+        phone,
+        address: {
+          line1: address?.line1 || "",
+          line2: address?.line2 || "",
+          city: address?.city || "",
+          state: address?.state || "",
+          postal_code: address?.postal_code || "",
+          country: address?.country || "",
+        },
+      });
+
+      console.log("🆕 Created new customer:", customer.id);
+    }
+
+    // -----------------------------------
+    // PAYMENT METHOD
+    // -----------------------------------
+    const paymentMethod = await stripe.paymentMethods.retrieve(paymentMethodId);
+
+    await stripe.paymentMethods.attach(paymentMethodId, {
+      customer: customer.id,
+    });
+
+    await stripe.customers.update(customer.id, {
       invoice_settings: {
         default_payment_method: paymentMethodId,
       },
     });
 
-    console.log("✅ Customer created:", customer.id);
-
-    // ------------------------------
-    // CREATE PAYMENT INTENT
-    // ------------------------------
+    // -----------------------------------
+    // PAYMENT INTENT
+    // -----------------------------------
     const paymentIntent = await stripe.paymentIntents.create({
       amount: Math.round(totalPrice * 100),
       currency: "usd",
       customer: customer.id,
       payment_method: paymentMethodId,
-      off_session: true,
       confirm: true,
 
-      description: bookingLabel,
+      description: membership_name,
+
+      setup_future_usage: "off_session",
+
+      automatic_payment_methods: {
+        enabled: true,
+        allow_redirects: "never",
+      },
 
       metadata: {
-        payment_type: "private_lessons",
-
+        payment_type: "drop_ins",
         format,
-        lessons: String(lessons),
-        students: String(students),
-
-        calculated_price: String(totalPrice)
+        quantity: String(quantity),
+        membership_name,
       },
     });
 
-    console.log("✅ PaymentIntent created:", paymentIntent.id);
+    console.log("✅ Payment successful:", paymentIntent.id);
 
     return res.status(200).json({
       success: true,
       paymentIntentId: paymentIntent.id,
       amountCharged: totalPrice.toFixed(2),
-      bookingLabel
+      membership_name,
+      customerId: customer.id,
     });
 
   } catch (err) {
-    console.error("🔥 Checkout handler failed:", err);
+    console.error("🔥 Checkout failed:", err);
     return res.status(500).json({ error: err.message });
   }
 }
